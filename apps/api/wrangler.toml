@@ -1,0 +1,35 @@
+name = "ai-auto-blogging-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Non-secret defaults. Local secrets belong in .dev.vars (never committed).
+[vars]
+GROQ_MODEL = "llama-3.3-70b-versatile"
+STORAGE_DRIVER = "memory"
+MONGODB_DATABASE = "ai_auto_blogging"
+
+# Scheduled autopilot is opt-in. Manual runs remain available independently.
+AUTOPILOT_ENABLED = "false"
+AUTOPILOT_BATCH_SIZE = "1"
+IMAGE_PROVIDER = "none"
+
+# Optional image credentials are secrets, never [vars]:
+# wrangler secret put PEXELS_API_KEY
+# wrangler secret put UNSPLASH_ACCESS_KEY
+
+# Add your deployed web origin here, for example:
+# ALLOWED_ORIGINS = "https://your-web-app.pages.dev"
+
+# Optional for direct MongoDB driver connections from Workers:
+# [[hyperdrive]]
+# binding = "HYPERDRIVE"
+# id = "your-hyperdrive-configuration-id"
+
+# The handler returns immediately while AUTOPILOT_ENABLED is not "true".
+# Adjust the schedule to match your publishing cadence.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[observability]
+enabled = true
