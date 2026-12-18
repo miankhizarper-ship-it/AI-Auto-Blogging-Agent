@@ -54,6 +54,12 @@ const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringif
   headers: { 'Content-Type': 'application/json' },
 });
 
+function responseAt(body: string, init: ResponseInit, url: string): Response {
+  const response = new Response(body, init);
+  Object.defineProperty(response, 'url', { value: url });
+  return response;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Webhook publishing', () => {
@@ -181,6 +187,67 @@ describe('WordPress publishing', () => {
       excerpt: article.metaDescription,
       status: 'published',
     });
+  });
+
+  it('reports diagnostic details and truncates raw HTML for an invalid success response', async () => {
+    const { app, site, article } = await setup('wordpress');
+    const finalUrl = 'https://wordpress.example.com/wp-login.php?redirect_to=post';
+    const rawBody = `<html>challenge${'x'.repeat(400)}TAIL_MUST_NOT_APPEAR</html>`;
+    const fetchMock = mockFetch(responseAt(rawBody, {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=UTF-8' },
+    }, finalUrl));
+
+    const response = await app.request(`/api/articles/${article.id}/publish`, publishRequest(site, 'published'), {});
+    expect(response.status).toBe(502);
+    const body = await response.json() as { message: string; article: Article };
+    expect(body.message).toContain('HTTP 200');
+    expect(body.message).toContain(`final URL: ${finalUrl}`);
+    expect(body.message).toContain('content-type: text/html; charset=UTF-8');
+    expect(body.message).toContain(rawBody.slice(0, 300));
+    expect(body.message).not.toContain('TAIL_MUST_NOT_APPEAR');
+    expect(body.article.status).toBe('draft');
+    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe('manual');
+  });
+
+  it('shows the raw JSON shape when a 2xx response is missing a post link', async () => {
+    const { app, site, article } = await setup('wordpress');
+    const finalUrl = 'https://wordpress.example.com/wp-json/wp/v2/posts?final=1';
+    const rawBody = JSON.stringify({ id: 987, message: 'Created without a link' });
+    mockFetch(responseAt(rawBody, {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' },
+    }, finalUrl));
+
+    const response = await app.request(`/api/articles/${article.id}/publish`, publishRequest(site, 'published'), {});
+    expect(response.status).toBe(502);
+    const body = await response.json() as { message: string };
+    expect(body.message).toContain('HTTP 201');
+    expect(body.message).toContain(`final URL: ${finalUrl}`);
+    expect(body.message).toContain('content-type: application/json');
+    expect(body.message).toContain(rawBody);
+  });
+
+  it('strips trailing slashes and refuses to follow a POST redirect', async () => {
+    const { app, repository, site, article } = await setup('wordpress');
+    await repository.updateSite(site.id, { apiUrl: 'https://wordpress.example.com///' });
+    const location = 'https://wordpress.example.com/wp-login.php';
+    const fetchMock = mockFetch(responseAt('Redirecting to login', {
+      status: 302,
+      headers: { 'Content-Type': 'text/plain', Location: location },
+    }, 'https://wordpress.example.com/wp-json/wp/v2/posts'));
+
+    const response = await app.request(`/api/articles/${article.id}/publish`, publishRequest(site, 'published'), {});
+    expect(response.status).toBe(502);
+    const body = await response.json() as { message: string };
+    const call = fetchMock.mock.calls[0];
+    expect(String(call?.[0])).toBe('https://wordpress.example.com/wp-json/wp/v2/posts');
+    expect(call?.[1]?.redirect).toBe('manual');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(body.message).toContain('HTTP 302');
+    expect(body.message).toContain(location);
+    expect(body.message).toContain('POST');
+    expect(body.message).toContain('GET');
   });
 
   it('returns a readable authentication error without exposing the app password', async () => {
