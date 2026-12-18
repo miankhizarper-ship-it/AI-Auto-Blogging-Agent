@@ -3,15 +3,18 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import type { ZodTypeAny } from 'zod';
 import { AppError, PublishError, StorageError } from './lib/errors';
-import { assertGroqConfigured, generateWithGroq } from './lib/groq';
+import { assertGroqConfigured } from './lib/groq';
+import { runtimeCapabilities } from './lib/runtime';
 import { toPublicSite } from './lib/sites';
 import { createRepository } from './repositories/repositoryFactory';
 import { DEFAULT_SITE_ID } from './repositories/constants';
 import type { Repository } from './repositories/Repository';
 import { runAutopilotBatch } from './services/autopilot';
-import { fetchFeaturedImage, hasImageProviderKey, imageProviderFor } from './services/images';
+import { generateEditorialArticle } from './services/editorial';
+import { fetchFeaturedImage, imageProviderFor } from './services/images';
 import { publishArticle, testSiteConnection } from './services/publisher';
-import type { Env, GenerateArticleInput, Site, UpdateSiteInput } from './types';
+import { getPublicSettings, testWordPressSettings, updateSettings } from './services/settings';
+import type { Env, GenerateArticleInput, Site, UpdateSettingsInput, UpdateSiteInput } from './types';
 import {
   automationRunSchema,
   automationRunsQuerySchema,
@@ -19,6 +22,7 @@ import {
   createSiteSchema,
   generateArticleSchema,
   publishArticleSchema,
+  updateSettingsSchema,
   updateSiteSchema,
 } from './validation';
 
@@ -134,25 +138,29 @@ export function createApp(providedRepository?: Repository, sharedCache?: Reposit
       const isPreviewOrigin = /^https:\/\/[a-z0-9-]+\.e2b\.app$/i.test(origin);
       return LOCAL_ORIGINS.has(origin) || configured.includes(origin) || isPreviewOrigin ? origin : '';
     },
-    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Cron-Secret'],
     maxAge: 600,
   }));
 
   // Health and read-only capabilities remain independent of storage connectivity.
-  app.get('/api/health', (c) => c.json({ status: 'ok' }));
-  app.get('/api/automation/capabilities', (c) => {
-    const imageProvider = imageProviderFor(c.env);
-    return c.json({
-      imageProvider,
-      imagesActive: hasImageProviderKey(c.env, imageProvider),
-      autopilotEnabled: c.env.AUTOPILOT_ENABLED === 'true',
-    });
-  });
+  app.get('/api/health', (c) => c.json({ status: 'ok', ...runtimeCapabilities(c.env) }));
+  app.get('/api/automation/capabilities', (c) => c.json(runtimeCapabilities(c.env)));
 
   app.use('/api/*', async (c, next) => {
     c.set('repository', providedRepository ?? repositoryFor(c.env, repositoryCache));
     await next();
+  });
+
+  app.get('/api/settings', async (c) => c.json(await getPublicSettings(c.get('repository'))));
+
+  app.put('/api/settings', async (c) => {
+    const input = validate(updateSettingsSchema, await readJson(c)) as UpdateSettingsInput;
+    return c.json(await updateSettings(c.get('repository'), input, c.env));
+  });
+
+  app.post('/api/settings/wordpress/test', async (c) => {
+    return c.json(await testWordPressSettings(c.get('repository'), c.env));
   });
 
   app.get('/api/sites', async (c) => {
@@ -271,7 +279,7 @@ export function createApp(providedRepository?: Repository, sharedCache?: Reposit
     await repository.updateKeyword(keyword.id, { status: 'generating', lastError: null, articleId: null });
 
     try {
-      const generated = await generateWithGroq(input, c.env);
+      const generated = await generateEditorialArticle(repository, c.env, input);
       const featuredImage = imageProviderFor(c.env) === 'none'
         ? undefined
         : await fetchFeaturedImage(input.keyword, c.env);

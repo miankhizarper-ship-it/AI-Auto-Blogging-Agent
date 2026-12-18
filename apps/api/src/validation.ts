@@ -52,6 +52,48 @@ export const updateSiteSchema = z.object({
   'Provide at least one field to update.',
 );
 
+const optionalSettingsUrl = z
+  .string()
+  .trim()
+  .max(2_000)
+  .refine((value) => value === '' || apiUrl.safeParse(value).success, 'Must be empty or a valid HTTP(S) URL without embedded credentials.');
+
+const wordpressSettingsUpdateSchema = z.object({
+  siteUrl: optionalSettingsUrl.optional(),
+  username: z.string().trim().max(200).optional(),
+  applicationPassword: z.string().max(4_096).nullable().optional(),
+  defaultStatus: articleStatus.optional(),
+}).refine(
+  (value) => Object.values(value).some((field) => field !== undefined),
+  'Provide at least one WordPress settings field.',
+);
+
+const webhookSettingsUpdateSchema = z.object({
+  apiUrl: optionalSettingsUrl.optional(),
+  authSecret: z.string().max(4_096).nullable().optional(),
+}).refine(
+  (value) => Object.values(value).some((field) => field !== undefined),
+  'Provide at least one webhook settings field.',
+);
+
+export const updateSettingsSchema = z.object({
+  wordpress: wordpressSettingsUpdateSchema.optional(),
+  webhook: webhookSettingsUpdateSchema.nullable().optional(),
+  editorial: z.object({
+    defaultTone: tone.optional(),
+    defaultLanguage: language.optional(),
+    defaultWordCount: z.number().int().min(300).max(5_000).optional(),
+    rotateArchetypes: z.boolean().optional(),
+    recentArticleLimit: z.number().int().min(1).max(12).optional(),
+  }).refine(
+    (value) => Object.values(value).some((field) => field !== undefined),
+    'Provide at least one editorial default.',
+  ).optional(),
+}).refine(
+  (value) => Object.values(value).some((field) => field !== undefined),
+  'Provide at least one settings field to update.',
+);
+
 export const createKeywordSchema = z.object({
   keyword,
   siteId: siteId.optional(),

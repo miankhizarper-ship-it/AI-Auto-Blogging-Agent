@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowUpRight, BookOpenText, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/utils';
-import type { Article, GenerateArticleRequest, Site, View } from '../types';
+import type { Article, GenerateArticleRequest, PublicSettings, Site, SystemCapabilities, View } from '../types';
 import { GeneratorForm } from './GeneratorForm';
 import { ArticlePreview, ArticlePreviewSkeleton } from '../components/article/ArticlePreview';
 import { PreviewPlaceholder } from '../components/article/PreviewPlaceholder';
@@ -10,6 +10,8 @@ import { Button } from '../components/ui/Button';
 
 interface GeneratorViewProps {
   sites: Site[];
+  capabilities: SystemCapabilities | null;
+  settings: PublicSettings | null;
   articleCount: number;
   onGenerated: (article: Article) => void;
   onArticleUpdated: (article: Article) => void;
@@ -19,6 +21,8 @@ interface GeneratorViewProps {
 
 export function GeneratorView({
   sites,
+  capabilities,
+  settings,
   articleCount,
   onGenerated,
   onArticleUpdated,
@@ -72,11 +76,11 @@ export function GeneratorView({
 
       <div className="grid items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
         <div className="xl:sticky xl:top-[89px]">
-          <GeneratorForm sites={sites} isGenerating={isGenerating} error={error} onGenerate={generate} />
+          <GeneratorForm sites={sites} settings={settings} isGenerating={isGenerating} error={error} onGenerate={generate} />
         </div>
         <div id="article-result" className="min-w-0 scroll-mt-24">
           {isGenerating ? (
-            <ArticlePreviewSkeleton />
+            <ArticlePreviewSkeleton capabilities={capabilities} />
           ) : article ? (
             <ArticlePreview
               key={article.id}

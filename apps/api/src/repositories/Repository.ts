@@ -6,6 +6,7 @@ import type {
   CreateSiteInput,
   Keyword,
   KeywordStatus,
+  Settings,
   Site,
   UpdateArticleInput,
   UpdateKeywordInput,
@@ -42,4 +43,8 @@ export interface Repository {
 
   saveAutomationRun(run: AutomationRun): Promise<AutomationRun>;
   listAutomationRuns(limit?: number): Promise<AutomationRun[]>;
+
+  /** Internal settings include ciphertext; never expose them directly from a route. */
+  getSettings(): Promise<Settings | undefined>;
+  saveSettings(settings: Settings): Promise<Settings>;
 }

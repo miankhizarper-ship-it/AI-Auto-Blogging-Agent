@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import {
   AlertCircle,
@@ -11,13 +11,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { LANGUAGES, TONES } from '../types';
-import type { GenerateArticleRequest, Language, Site, Tone } from '../types';
+import type { GenerateArticleRequest, Language, PublicSettings, Site, Tone } from '../types';
 import { Button } from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
 import { cn } from '../lib/utils';
 
 interface GeneratorFormProps {
   sites: Site[];
+  settings: PublicSettings | null;
   isGenerating: boolean;
   error: string | null;
   onGenerate: (input: GenerateArticleRequest) => Promise<void>;
@@ -26,12 +27,25 @@ interface GeneratorFormProps {
 const inputClass =
   'w-full rounded-xl border border-line bg-black/25 px-3.5 py-3 text-sm text-zinc-100 outline-none transition-all placeholder:text-zinc-700 hover:border-zinc-700 focus:border-accent/60 focus:ring-2 focus:ring-accent/10';
 
-export function GeneratorForm({ sites, isGenerating, error, onGenerate }: GeneratorFormProps) {
+export function GeneratorForm({ sites, settings, isGenerating, error, onGenerate }: GeneratorFormProps) {
   const [keyword, setKeyword] = useState('');
   const [tone, setTone] = useState<Tone>('Professional');
   const [language, setLanguage] = useState<Language>('English');
   const [wordCount, setWordCount] = useState(1200);
   const [siteId, setSiteId] = useState('');
+  const defaultsApplied = useRef(false);
+
+  useEffect(() => {
+    if (!settings || defaultsApplied.current) return;
+    defaultsApplied.current = true;
+    setTone(TONES.includes(settings.editorial.defaultTone as Tone)
+      ? settings.editorial.defaultTone as Tone
+      : 'Professional');
+    setLanguage(LANGUAGES.includes(settings.editorial.defaultLanguage as Language)
+      ? settings.editorial.defaultLanguage as Language
+      : 'English');
+    setWordCount(settings.editorial.defaultWordCount);
+  }, [settings]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

@@ -9,8 +9,10 @@ import type {
   Keyword,
   PublishArticleRequest,
   PublishArticleResponse,
+  PublicSettings,
   Site,
   SystemCapabilities,
+  UpdateSettingsRequest,
   UpdateSiteRequest,
 } from '../types';
 
@@ -82,7 +84,11 @@ const json = (method: string, body: unknown): RequestInit => ({
 });
 
 export const api = {
-  health: () => request<{ status: 'ok' }>('/api/health'),
+  health: () => request<{ status: 'ok' } & SystemCapabilities>('/api/health'),
+  getSettings: () => request<PublicSettings>('/api/settings'),
+  updateSettings: (input: UpdateSettingsRequest) =>
+    request<PublicSettings>('/api/settings', json('PUT', input)),
+  testWordPressSettings: () => request<ConnectionTestResult>('/api/settings/wordpress/test', { method: 'POST' }),
   listSites: () => request<Site[]>('/api/sites'),
   createSite: (input: CreateSiteRequest) => request<Site>('/api/sites', json('POST', input)),
   updateSite: (id: string, input: UpdateSiteRequest) =>

@@ -1,5 +1,4 @@
 import { AppError } from '../lib/errors';
-import { generateWithGroq } from '../lib/groq';
 import type { Repository } from '../repositories/Repository';
 import type {
   Article,
@@ -14,12 +13,12 @@ import type {
   Site,
 } from '../types';
 import { base64Encode } from './adapters/helpers';
+import { generateEditorialArticle } from './editorial';
 import { fetchFeaturedImage, imageProviderFor } from './images';
 import { publishArticle, type PublishWorkflowResult } from './publisher';
 
 export const DEFAULT_AUTOPILOT_BATCH_SIZE = 1;
 export const MAX_AUTOPILOT_BATCH_SIZE = 25;
-const DEFAULT_WORD_COUNT = 1200;
 
 export interface AutopilotDeps {
   repository: Repository;
@@ -67,6 +66,7 @@ function secretsFor(env: Env, site?: Site): Array<string | undefined> {
   return [
     env.GROQ_API_KEY,
     env.CRON_SECRET,
+    env.ENCRYPTION_KEY,
     env.MONGODB_DATA_API_KEY,
     env.MONGODB_URI,
     env.PEXELS_API_KEY,
@@ -93,36 +93,45 @@ async function generateArticle(
   deps: AutopilotDeps,
   keyword: Keyword,
   site: Site | undefined,
+  runId: string,
+  rotationOffset: number,
 ): Promise<GeneratedArticleContent> {
-  const generate = deps.generate ?? generateWithGroq;
-  return generate({
+  return generateEditorialArticle(deps.repository, deps.env, {
     keyword: keyword.keyword,
-    tone: site?.defaultTone ?? 'Professional',
-    language: site?.language ?? 'English',
-    wordCount: DEFAULT_WORD_COUNT,
-    ...(site ? { siteId: site.id } : {}),
-  }, deps.env);
+    ...(site ? {
+      siteId: site.id,
+      tone: site.defaultTone,
+      language: site.language,
+    } : {}),
+  }, {
+    generate: deps.generate,
+    runId,
+    rotationOffset,
+  });
 }
 
 async function saveDraft(
   deps: AutopilotDeps,
   keyword: Keyword,
   site: Site | undefined,
-): Promise<Article> {
+  runId: string,
+  rotationOffset: number,
+): Promise<{ article: Article; created: boolean }> {
   const existing = await deps.repository.findArticleByKeywordId(keyword.id);
-  if (existing) return existing;
-  const generated = await generateArticle(deps, keyword, site);
+  if (existing) return { article: existing, created: false };
+  const generated = await generateArticle(deps, keyword, site, runId, rotationOffset);
   // Image sourcing is optional enrichment, never a generation prerequisite.
   const featuredImage = imageProviderFor(deps.env) === 'none'
     ? undefined
     : await fetchFeaturedImage(keyword.keyword, deps.env);
-  return deps.repository.createArticle({
+  const article = await deps.repository.createArticle({
     ...generated,
     ...(site ? { siteId: site.id } : {}),
     ...(featuredImage ? { featuredImage } : {}),
     keywordId: keyword.id,
     status: 'draft',
   });
+  return { article, created: true };
 }
 
 async function failKeyword(
@@ -172,6 +181,7 @@ export async function runAutopilotBatch(
     details: [],
   };
   const attemptedIds = new Set<string>();
+  let editorialRotationOffset = 0;
   const publish = deps.publish ?? publishArticle;
 
   // Count future items once at the beginning. Items beyond the batch limit are
@@ -196,7 +206,9 @@ export async function runAutopilotBatch(
 
     try {
       site = await findSite(deps.repository, keyword);
-      const article = await saveDraft(deps, keyword, site);
+      const saved = await saveDraft(deps, keyword, site, run.id, editorialRotationOffset);
+      const article = saved.article;
+      if (saved.created) editorialRotationOffset += 1;
       articleId = article.id;
 
       if (!site) {

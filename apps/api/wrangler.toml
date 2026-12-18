@@ -14,6 +14,10 @@ AUTOPILOT_ENABLED = "false"
 AUTOPILOT_BATCH_SIZE = "1"
 IMAGE_PROVIDER = "none"
 
+# Required for settings writes/WordPress settings tests; never put in [vars]:
+# openssl rand -base64 32
+# wrangler secret put ENCRYPTION_KEY
+
 # Optional image credentials are secrets, never [vars]:
 # wrangler secret put PEXELS_API_KEY
 # wrangler secret put UNSPLASH_ACCESS_KEY

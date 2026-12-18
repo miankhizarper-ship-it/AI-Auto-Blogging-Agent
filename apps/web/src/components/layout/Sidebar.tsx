@@ -4,13 +4,14 @@ import {
   ChevronRight,
   Globe2,
   ListTodo,
+  Settings2,
   Sparkles,
   X,
   Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import type { View } from '../../types';
+import type { SystemCapabilities, View } from '../../types';
 import { Logo } from '../ui/Logo';
 
 interface SidebarProps {
@@ -19,6 +20,7 @@ interface SidebarProps {
   articleCount: number;
   keywordCount: number;
   siteCount: number;
+  capabilities: SystemCapabilities | null;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -29,6 +31,7 @@ const navigation: Array<{ id: View; label: string; description: string; icon: Lu
   { id: 'articles', label: 'Articles Library', description: 'Your content', icon: BookOpenText },
   { id: 'sites', label: 'Sites', description: 'Connections & publishing', icon: Globe2 },
   { id: 'automation', label: 'Automation', description: 'Autopilot & run history', icon: Bot },
+  { id: 'settings', label: 'Settings', description: 'Credentials & editorial defaults', icon: Settings2 },
 ];
 
 export function Sidebar({
@@ -37,6 +40,7 @@ export function Sidebar({
   articleCount,
   keywordCount,
   siteCount,
+  capabilities,
   isOpen,
   onClose,
 }: SidebarProps) {
@@ -77,7 +81,11 @@ export function Sidebar({
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium text-zinc-300">Personal workspace</p>
-              <p className="mt-0.5 text-[10px] text-zinc-600">Phase 4 · Launch Ready</p>
+              <p className="mt-0.5 truncate text-[10px] text-zinc-600">
+                {capabilities
+                  ? `${capabilities.storageDriver} storage · Autopilot ${capabilities.autopilotEnabled ? 'on' : 'off'}`
+                  : 'Runtime metadata unavailable'}
+              </p>
             </div>
             <ChevronRight className="h-3.5 w-3.5 text-zinc-600" />
           </div>
@@ -139,19 +147,30 @@ export function Sidebar({
           <div className="mb-4 overflow-hidden rounded-xl border border-line/80 bg-gradient-to-br from-accent/[0.08] to-transparent p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
               <Zap className="h-3.5 w-3.5 text-accent-light" />
-              Powered by Groq
+              Active provider
             </div>
-            <p className="mt-2 truncate font-mono text-[9px] text-zinc-600" title="llama-3.3-70b-versatile">
-              llama-3.3-70b-versatile
+            <p className="mt-2 truncate text-[11px] text-zinc-400">
+              {capabilities?.activeProvider ?? 'Provider unavailable'}
+            </p>
+            <p
+              className="mt-1 truncate font-mono text-[9px] text-zinc-600"
+              title={capabilities?.model ?? 'Model unavailable'}
+            >
+              {capabilities?.model ?? 'Model unavailable'}
             </p>
             <div className="mt-3 flex items-center gap-1.5 text-[10px] text-zinc-500">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]" />
-              Strict JSON mode enabled
+              <span className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                capabilities?.jsonMode ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]' : 'bg-zinc-600',
+              )} />
+              {capabilities
+                ? `JSON mode ${capabilities.jsonMode ? 'enabled' : 'disabled'}`
+                : 'JSON status unavailable'}
             </div>
           </div>
-          <div className="flex items-center justify-between px-2 text-[10px] text-zinc-700">
+          <div className="flex items-center justify-between gap-2 px-2 text-[10px] text-zinc-700">
             <span>AutoBlog AI</span>
-            <span>v1.0.0 · Phase 4</span>
+            <span>{capabilities ? `${capabilities.storageDriver} · Live runtime` : 'Runtime unavailable'}</span>
           </div>
         </div>
       </aside>

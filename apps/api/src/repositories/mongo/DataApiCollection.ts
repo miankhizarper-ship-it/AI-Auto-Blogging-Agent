@@ -75,13 +75,14 @@ export class DataApiCollection<T> implements MongoCollection<T> {
   async findOneAndUpdate(
     filter: MongoDocument,
     update: MongoDocument,
-    options: { sort?: MongoDocument } = {},
+    options: { sort?: MongoDocument; upsert?: boolean } = {},
   ): Promise<T | undefined> {
     const result = await this.request('findOneAndUpdate', {
       filter,
       update,
       sort: options.sort ?? { createdAt: 1 },
       returnDocument: 'after',
+      upsert: options.upsert ?? false,
     });
     const document = result.document ?? result.value ?? (result.id ? result : null);
     return cleanDocument<T>(document as MongoDocument | null);

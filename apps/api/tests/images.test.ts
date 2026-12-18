@@ -166,6 +166,7 @@ describe('GET /api/automation/capabilities', () => {
   it('reports active configuration without credentials or storage dependency', async () => {
     const app = createApp(new InMemoryRepository());
     const active = await app.request('/api/automation/capabilities', {}, {
+      GROQ_MODEL: 'runtime-model-from-env',
       IMAGE_PROVIDER: 'pexels',
       PEXELS_API_KEY: 'never-return-this-key',
       AUTOPILOT_ENABLED: 'true',
@@ -173,7 +174,15 @@ describe('GET /api/automation/capabilities', () => {
     } satisfies Env);
     expect(active.status).toBe(200);
     const activeBody = await active.json() as SystemCapabilities;
-    expect(activeBody).toEqual({ imageProvider: 'pexels', imagesActive: true, autopilotEnabled: true });
+    expect(activeBody).toEqual({
+      activeProvider: 'groq',
+      model: 'runtime-model-from-env',
+      imageProvider: 'pexels',
+      imagesActive: true,
+      storageDriver: 'mongodb',
+      autopilotEnabled: true,
+      jsonMode: true,
+    });
     expect(JSON.stringify(activeBody)).not.toContain('never-return-this-key');
 
     const missing = await app.request('/api/automation/capabilities', {}, {
@@ -182,7 +191,33 @@ describe('GET /api/automation/capabilities', () => {
     } satisfies Env);
     expect(missing.status).toBe(200);
     expect(await missing.json()).toEqual({
-      imageProvider: 'unsplash', imagesActive: false, autopilotEnabled: false,
+      activeProvider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      imageProvider: 'unsplash',
+      imagesActive: false,
+      storageDriver: 'memory',
+      autopilotEnabled: false,
+      jsonMode: true,
+    });
+  });
+
+  it('exposes the same live runtime metadata on health without reading storage', async () => {
+    const app = createApp(new InMemoryRepository());
+    const response = await app.request('/api/health', {}, {
+      GROQ_MODEL: 'health-model-from-env',
+      STORAGE_DRIVER: 'mongodb',
+      AUTOPILOT_ENABLED: 'true',
+    } satisfies Env);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      status: 'ok',
+      activeProvider: 'groq',
+      model: 'health-model-from-env',
+      imageProvider: 'none',
+      imagesActive: false,
+      storageDriver: 'mongodb',
+      autopilotEnabled: true,
+      jsonMode: true,
     });
   });
 });

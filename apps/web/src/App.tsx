@@ -10,6 +10,7 @@ import { KeywordsView } from './views/KeywordsView';
 import { ArticlesView } from './views/ArticlesView';
 import { SitesView } from './views/SitesView';
 import { AutomationView } from './views/AutomationView';
+import { SettingsView } from './views/SettingsView';
 import { useWorkspace } from './hooks/useWorkspace';
 import type { Article, Keyword, View } from './types';
 
@@ -58,6 +59,7 @@ export default function App() {
         articleCount={workspace.articles.length}
         keywordCount={workspace.keywords.length}
         siteCount={workspace.sites.length}
+        capabilities={workspace.capabilities}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
       />
@@ -66,6 +68,7 @@ export default function App() {
         <Header
           activeView={activeView}
           apiStatus={workspace.apiStatus}
+          capabilities={workspace.capabilities}
           onMenu={() => setIsSidebarOpen(true)}
           onCheckHealth={() => void workspace.checkHealth()}
         />
@@ -87,6 +90,8 @@ export default function App() {
           {activeView === 'generator' && (
             <GeneratorView
               sites={workspace.sites}
+              capabilities={workspace.capabilities}
+              settings={workspace.settings}
               articleCount={workspace.articles.length}
               onGenerated={handleGenerated}
               onArticleUpdated={handleArticleUpdated}
@@ -137,11 +142,23 @@ export default function App() {
               onNotify={notify}
             />
           )}
+          {activeView === 'settings' && (
+            <SettingsView
+              settings={workspace.settings}
+              isLoading={workspace.isLoading}
+              onRefresh={workspace.refreshSettings}
+              onNotify={notify}
+            />
+          )}
         </main>
 
         <footer className="flex flex-col gap-1 border-t border-line/60 px-5 py-5 text-[10px] text-zinc-700 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10">
-          <span>AutoBlog AI · Phase 4 Production Readiness</span>
-          <span>Featured images · Duplicate guards · Launch ready</span>
+          <span>AutoBlog AI · {workspace.capabilities?.activeProvider ?? 'Runtime unavailable'}</span>
+          <span className="sm:text-right" title={workspace.capabilities?.model ?? 'Model unavailable'}>
+            {workspace.capabilities
+              ? `${workspace.capabilities.model} · ${workspace.capabilities.storageDriver} storage · JSON ${workspace.capabilities.jsonMode ? 'on' : 'off'}`
+              : 'Live runtime metadata unavailable'}
+          </span>
         </footer>
       </div>
 

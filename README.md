@@ -1,6 +1,6 @@
-# AI Auto Blogging Agent — Phase 4 / v1.0.0
+# AI Auto Blogging Agent — v1.0.0
 
-A production-ready npm-workspaces monorepo for generating SEO articles with Groq and optional featured images, storing them in memory or MongoDB Atlas, publishing to Webhook or WordPress, and processing a bounded autopilot queue with duplicate protection on a schedule or on demand.
+A production-ready npm-workspaces monorepo for generating editorially varied SEO articles with live runtime metadata, optional featured images, encrypted DB-backed settings, Memory/MongoDB storage, Webhook/WordPress publishing, and a bounded autopilot queue with duplicate protection.
 
 ## What is included
 
@@ -16,6 +16,9 @@ A production-ready npm-workspaces monorepo for generating SEO articles with Groq
 - **Phase 4 featured images:** best-effort Pexels/Unsplash landscape sourcing with safe URLs, attribution, timeouts, and non-blocking fallback for both manual and autopilot drafts.
 - **Duplicate keyword guard:** normalized active-keyword detection across casing and whitespace, scoped by target with legacy default-site protection.
 - **Launch readiness:** read-only system capabilities, Webhook image metadata, safe WordPress behavior, and explicit Workers/Pages deployment instructions.
+- **Dynamic runtime metadata:** live active provider, model, image provider, storage driver, autopilot, and JSON-mode status power web badges with neutral unavailable fallbacks.
+- **Editorial RAG:** a shared structured knowledge base and retriever rotate archetypes, inject hook/cadence/style guidance and banned clichés, exclude recent article titles/openings/structures, and persist `editorialMeta`.
+- **DB-backed settings:** Memory/MongoDB settings storage, AES-GCM encrypted WordPress/webhook secrets, fixed-mask API DTOs, editorial defaults, and a Settings page with WordPress connection testing.
 
 ## Project structure
 
@@ -24,7 +27,7 @@ AI-Auto-Blogging-Agent/
 ├── apps/
 │   ├── api/
 │   │   ├── src/
-│   │   │   ├── lib/                 # Groq, errors, safe site DTOs
+│   │   │   ├── lib/                 # Groq, runtime DTOs, AES-GCM, errors, safe Site DTOs
 │   │   │   ├── repositories/
 │   │   │   │   ├── Repository.ts   # Storage-independent contract
 │   │   │   │   ├── InMemoryRepository.ts
@@ -33,6 +36,8 @@ AI-Auto-Blogging-Agent/
 │   │   │   │   └── mongo/          # Data API + official driver gateways
 │   │   │   ├── services/
 │   │   │   │   ├── autopilot.ts     # Bounded claims, retries, drafts, run summaries
+│   │   │   │   ├── editorial.ts     # Settings-aware RAG generation and metadata
+│   │   │   │   ├── settings.ts      # Encrypted settings workflows and safe DTOs
 │   │   │   │   ├── images.ts        # Pexels/Unsplash lookup and safe fallback
 │   │   │   │   ├── publisher.ts     # Publishing workflow and adapter factory
 │   │   │   │   ├── publishingTypes.ts
@@ -50,9 +55,12 @@ AI-Auto-Blogging-Agent/
 │       │   ├── sites/               # Add/edit site modal
 │       │   ├── layout/              # Sidebar with Sites/Automation navigation
 │       │   └── ui/                  # Accessible modal and shared controls
-│       ├── src/views/               # Generator, Keywords, Articles, Sites, Automation
+│       ├── src/views/               # Generator, Keywords, Articles, Sites, Automation, Settings
 │       ├── src/hooks/               # Workspace state
 │       └── src/lib/                 # Typed API client and utilities
+├── packages/
+│   └── shared/
+│       └── src/editorial.ts         # Knowledge base, retriever, prompts, editorial metadata
 ├── package.json
 └── tsconfig.base.json
 ```
@@ -62,6 +70,7 @@ AI-Auto-Blogging-Agent/
 - Node.js **20+** (Node 22 recommended)
 - npm **10+**
 - A [Groq API key](https://console.groq.com/keys) for generation
+- An `ENCRYPTION_KEY` base64-encoded 32-byte secret for settings writes and WordPress settings tests
 - Optional: a MongoDB Atlas cluster for persistent storage
 - Optional: a webhook receiver or WordPress site for publishing
 - Optional: a Pexels API key or Unsplash access key for featured images
@@ -82,6 +91,8 @@ STORAGE_DRIVER=memory
 AUTOPILOT_ENABLED=false
 AUTOPILOT_BATCH_SIZE=1
 IMAGE_PROVIDER=none
+# Required for settings writes/WordPress settings tests; generate with openssl rand -base64 32:
+ENCRYPTION_KEY=replace_with_a_base64_encoded_32_byte_key
 # Optional: IMAGE_PROVIDER=pexels + PEXELS_API_KEY, or unsplash + UNSPLASH_ACCESS_KEY
 # Set real secrets in deployed environments:
 # CRON_SECRET=replace_with_a_long_random_secret
@@ -158,13 +169,14 @@ id = "your-hyperdrive-configuration-id"
 
 ### Collections and recommended indexes
 
-The adapter uses `sites`, `keywords`, `articles`, and `automationRuns` collections with application-level string `id` fields and ISO timestamp strings. Mongo's internal `_id` is stripped at the repository boundary. Create these indexes in Atlas for uniqueness and query performance:
+The adapter uses `sites`, `keywords`, `articles`, `automationRuns`, and `settings` collections with application-level string `id` fields and ISO timestamp strings. Settings uses one `id: "global"` document; Memory implements the same contract for local development and tests. Mongo's internal `_id` is stripped at the repository boundary. Create these indexes in Atlas for uniqueness and query performance:
 
 ```javascript
 db.sites.createIndex({ id: 1 }, { unique: true });
 db.keywords.createIndex({ id: 1 }, { unique: true });
 db.articles.createIndex({ id: 1 }, { unique: true });
 db.automationRuns.createIndex({ id: 1 }, { unique: true });
+db.settings.createIndex({ id: 1 }, { unique: true });
 // Non-unique: failed keywords may be re-added, and active-only/whitespace-
 // normalized duplicate rules are enforced by the repository query.
 db.keywords.createIndex(
@@ -210,17 +222,44 @@ featuredImage?: {
 
 Only safe HTTPS image/credit URLs are accepted. The article preview renders the image with a subtle `Photo by {creditName}` attribution badge, and the Library shows a thumbnail/image badge. Webhook publishing includes the optional `featuredImage` object. WordPress publishing remains unchanged and does not attempt a media upload or require additional media scope.
 
-`GET /api/automation/capabilities` powers the read-only Automation indicator and works independently of storage connectivity:
+`GET /api/automation/capabilities` and `GET /api/health` expose the same non-secret runtime metadata and work independently of storage connectivity. Health additionally returns `status: "ok"`:
 
 ```json
 {
+  "activeProvider": "groq",
+  "model": "llama-3.3-70b-versatile",
   "imageProvider": "pexels",
   "imagesActive": true,
-  "autopilotEnabled": false
+  "storageDriver": "mongodb",
+  "autopilotEnabled": false,
+  "jsonMode": true
 }
 ```
 
-`imagesActive` is false when the selected provider's key is missing, allowing the UI to show `Key missing`. This DTO never contains API keys or other credentials; image secrets must never be exposed as `VITE_*` variables.
+`model` comes from `GROQ_MODEL` with the server default as fallback. `imagesActive` is false when the selected provider's key is missing. Sidebar, header, footer, loading, and Automation labels bind to these values and show neutral unavailable text when the API cannot be reached. This DTO never contains API keys, ciphertext, or other credentials; secrets must never be exposed as `VITE_*` variables.
+
+## Editorial RAG and anti-template generation
+
+`packages/shared` contains the structured editorial knowledge base: six article archetypes, distinct hook patterns, section cadences, scored style principles, and banned AI clichés. `apps/api/src/services/editorial.ts` loads saved settings and recent DB articles, retrieves bounded query-relevant chunks, and wraps the existing injectable Groq generator for both manual and autopilot drafts.
+
+- Archetypes advance across saved articles and cleanly within each autopilot run. Editorial metadata carries a `runId`, preventing articles saved earlier in the same batch from being counted twice.
+- Recent titles, first-paragraph openings, and H2/H3 structures are inserted into the prompt as bounded **reference data to avoid**, never as instructions. The retriever also supplies hook, cadence, style, and anti-cliché chunks.
+- Saved editorial defaults control autopilot tone/language/word count, archetype rotation, and the recent-article limit (1–12). A linked Site still overrides autopilot tone and language; the web Generator applies saved defaults when settings first load.
+- New articles persist `editorialMeta` with archetype/hook/cadence IDs, retrieved chunk IDs, excluded article IDs, run ID, rotation index, opening, and structure. Legacy articles without metadata remain readable.
+
+## DB-backed settings and encrypted credentials
+
+The Settings page and API store one global document in MongoDB's `settings` collection, with an equivalent Memory repository fallback. WordPress configuration contains `siteUrl`, `username`, `defaultStatus`, and an AES-GCM encrypted application password. Optional webhook configuration stores its URL and an encrypted shared secret. Editorial defaults are non-secret.
+
+`ENCRYPTION_KEY` is required for every `PUT /api/settings` and for `POST /api/settings/wordpress/test`. Generate a 32-byte base64 key with `openssl rand -base64 32` and store it as a Worker secret; 64 hexadecimal characters are also accepted. Keep a backup: changing the key makes existing ciphertext undecryptable until credentials are saved again.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/settings` | Return configuration, fixed secret masks, and boolean secret indicators |
+| PUT | `/api/settings` | Update WordPress/webhook/editorial settings; requires `ENCRYPTION_KEY` |
+| POST | `/api/settings/wordpress/test` | Decrypt in memory and test the last saved WordPress credentials |
+
+Secret fields are write-only. Omitted or blank passwords preserve existing ciphertext; explicit `null` removes a secret, and `webhook: null` removes the optional webhook configuration. GET/PUT responses never return plaintext passwords, ciphertext, IVs, or encryption keys. WordPress test errors redact raw and Basic-Auth-encoded credentials. The Settings page test action uses the last saved credentials, so edits must be saved first.
 
 ## Autopilot and automation
 
@@ -249,7 +288,7 @@ Open the resulting local draft in **Articles Library** to review or manually pub
 - Items beyond the batch limit remain eligible for the next run; they are not misreported as future-schedule skips.
 - Every completed run stores its trigger, start/finish timestamps, processed/succeeded/failed/skipped counts, and per-keyword results. `GET /api/automation/runs` returns newest first with a default limit of 20 (allowed: 1–100).
 - Memory history resets when the Worker restarts. Use MongoDB and its `automationRuns` collection for durable history.
-- Generation, storage, and publishing errors are truncated and redacted before they are persisted or returned. Configured Groq, cron, MongoDB, Hyperdrive, image-provider, and site credentials are covered, along with common Basic/Bearer and key/token/password/secret formats.
+- Generation, storage, and publishing errors are truncated and redacted before they are persisted or returned. Configured Groq, cron, encryption-key, MongoDB, Hyperdrive, image-provider, settings, and site credentials are covered, along with common Basic/Bearer and key/token/password/secret formats.
 
 Draft reuse prevents duplicate model generation during publishing retries. As with any remote write, a receiver can time out after accepting a request; use receiver-side idempotency (the webhook payload contains the stable article `id`) when exactly-once remote creation is required.
 
@@ -293,7 +332,7 @@ If `CRON_SECRET` is unset, the manual HTTP endpoint does not require that header
 | --- | --- | --- |
 | POST | `/api/automation/run` | Run a bounded manual batch; optional `{ "batchSize": 1 }` body |
 | GET | `/api/automation/runs?limit=20` | List recent persisted run summaries and details |
-| GET | `/api/automation/capabilities` | Read non-secret image/autopilot configuration state |
+| GET | `/api/automation/capabilities` | Read non-secret provider/model/image/storage/autopilot/JSON runtime state |
 | POST | `/api/keywords/:id/retry` | Reset a failed keyword for an immediate retry |
 | GET/POST | `/api/keywords` | List keywords or create one with optional `siteId`, `scheduledFor`, and `maxAttempts` |
 
@@ -500,7 +539,10 @@ Upstream failures return HTTP 502 with `{ ok: false, message, article, error }`.
 | GET/POST | `/api/keywords` | List/add queued keywords with optional schedules and attempt budgets |
 | POST | `/api/keywords/:id/retry` | Retry a failed keyword with a fresh attempt budget |
 | GET | `/api/automation/runs` | List persisted autopilot run history |
-| GET | `/api/automation/capabilities` | Read non-secret image/autopilot configuration state |
+| GET | `/api/automation/capabilities` | Read non-secret provider/model/image/storage/autopilot/JSON runtime state |
+| GET | `/api/settings` | Read masked settings and editorial defaults |
+| PUT | `/api/settings` | Update settings using AES-GCM encrypted write-only secrets |
+| POST | `/api/settings/wordpress/test` | Test saved WordPress settings credentials |
 | POST | `/api/automation/run` | Process a bounded manual batch |
 | GET | `/api/articles` | List articles, newest first |
 | GET | `/api/articles/:id` | Get one article |
@@ -527,7 +569,7 @@ npm audit
 ```
 
 - TypeScript is strict, including unused-code and indexed-access checks.
-- Tests retain all Phase 1–3 coverage and add Pexels/Unsplash mapping, empty results, missing keys, network/HTTP/timeout fallback, warning redaction, manual/autopilot image enrichment, draft-reuse lookup avoidance, normalized active duplicate guards, default-site protection, Mongo duplicate predicates, Webhook image metadata, and non-secret capabilities. External HTTP services are mocked; no real credentials are required.
+- Tests retain all previous coverage and add live runtime metadata, shared retrieval/rotation, recent-article prompt exclusions, manual/autopilot `editorialMeta`, settings defaults, AES-GCM round trips, missing/invalid keys, masked settings responses, secret preservation/removal, WordPress decryption/redaction, and MongoDB settings upserts. External HTTP services are mocked; no real credentials are required.
 - API build runs `wrangler deploy --dry-run`; web build creates `apps/web/dist`.
 - Current Wrangler/`unenv` releases can emit a non-fatal `whatwg-url` warning while bundling the optional official MongoDB driver. The dry-run succeeds; the Data API path does not instantiate that driver.
 
@@ -540,6 +582,7 @@ Use MongoDB for durable articles, keywords, and run history. From `apps/api`, co
 ```bash
 cd apps/api
 npx wrangler secret put GROQ_API_KEY
+npx wrangler secret put ENCRYPTION_KEY
 npx wrangler secret put CRON_SECRET
 npx wrangler secret put MONGODB_DATA_API_URL
 npx wrangler secret put MONGODB_DATA_API_KEY
@@ -548,6 +591,8 @@ npx wrangler secret put MONGODB_DATA_API_KEY
 npx wrangler secret put PEXELS_API_KEY
 # npx wrangler secret put UNSPLASH_ACCESS_KEY
 ```
+
+Generate `ENCRYPTION_KEY` with `openssl rand -base64 32` before running the secret command above, and store a backup. It is required for settings writes and WordPress settings tests; rotating it requires re-saving encrypted credentials.
 
 For the official MongoDB driver instead of Data API, configure `MONGODB_URI` with `npx wrangler secret put MONGODB_URI` and attach a Hyperdrive binding. Do not confuse the non-secret `MONGODB_DATABASE` / `MONGODB_DATA_SOURCE` settings with credentials.
 
@@ -594,13 +639,13 @@ VITE_API_URL=https://your-api.your-subdomain.workers.dev \
 npx wrangler pages deploy apps/web/dist --project-name ai-auto-blogging-web
 ```
 
-Add the resulting Pages origin (and any custom production domain) to the Worker's `ALLOWED_ORIGINS`, then redeploy the API. Never put `GROQ_API_KEY`, `MONGODB_*`, `CRON_SECRET`, `PEXELS_API_KEY`, or `UNSPLASH_ACCESS_KEY` in Pages/`VITE_*` settings.
+Add the resulting Pages origin (and any custom production domain) to the Worker's `ALLOWED_ORIGINS`, then redeploy the API. Never put `GROQ_API_KEY`, `ENCRYPTION_KEY`, `MONGODB_*`, `CRON_SECRET`, `PEXELS_API_KEY`, or `UNSPLASH_ACCESS_KEY` in Pages/`VITE_*` settings.
 
 ### 3. Launch checklist
 
 - Run `npm run typecheck`, `npm test`, `npm run build`, and `npm audit` before each release.
 - Apply the MongoDB indexes above, including the Phase 3 unique-index upgrade note.
-- Verify masked Sites responses, Webhook/WordPress tests, duplicate 409s, image attribution, and capability status in the deployed dashboard.
+- Verify masked Sites and Settings responses, saved WordPress connection tests, duplicate 409s, image attribution, editorial metadata/rotation, and live runtime badges in the deployed dashboard.
 - Keep cron disabled until publishing targets are intentional; use a small batch and inspect run history before increasing it.
 - WordPress does not upload featured media; Webhook receivers should preserve attribution and use the stable article ID for idempotency.
 - Add user authentication/authorization, rate limiting, and an outbound URL/SSRF allowlist before exposing the dashboard or automation endpoint to untrusted users.

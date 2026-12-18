@@ -12,7 +12,7 @@ import {
   Link2,
   ListChecks,
 } from 'lucide-react';
-import type { Article, Site } from '../../types';
+import type { Article, Site, SystemCapabilities } from '../../types';
 import { articleToMarkdown, formatDate, readingTime } from '../../lib/utils';
 import { useCopyToClipboard } from '../../hooks/useCopyToClipboard';
 import { Button } from '../ui/Button';
@@ -96,9 +96,17 @@ export function ArticlePreview({ article, sites, onArticleUpdated, onBack, onNot
 
       <article className="mx-auto max-w-4xl px-5 py-8 sm:px-10 sm:py-10 lg:px-12">
         <header className="border-b border-line pb-8">
-          <div className="mb-4 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-accent-light">
+          <div className="mb-4 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-accent-light">
             <span className="h-px w-6 bg-accent" />
-            SEO article
+            <span>SEO article</span>
+            {article.editorialMeta && (
+              <span
+                className="rounded-full border border-accent/15 bg-accent/[0.06] px-2 py-1 text-[9px] font-medium normal-case tracking-normal text-violet-300/80"
+                title={`${article.editorialMeta.hookPatternId} · ${article.editorialMeta.excludedArticleIds.length} recent exclusions`}
+              >
+                {article.editorialMeta.archetypeName}
+              </span>
+            )}
           </div>
           <h1 className="font-display text-3xl font-semibold leading-[1.15] tracking-[-0.035em] text-zinc-50 sm:text-4xl">
             {article.title}
@@ -178,7 +186,7 @@ export function ArticlePreview({ article, sites, onArticleUpdated, onBack, onNot
   );
 }
 
-export function ArticlePreviewSkeleton() {
+export function ArticlePreviewSkeleton({ capabilities }: { capabilities: SystemCapabilities | null }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-line bg-panel shadow-panel" role="status" aria-label="Generating article" aria-busy="true">
       <div className="flex h-[57px] items-center justify-between border-b border-line px-6">
@@ -186,7 +194,9 @@ export function ArticlePreviewSkeleton() {
           <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
           Crafting your article…
         </div>
-        <span className="text-[10px] text-zinc-600">Strict JSON mode</span>
+        <span className="text-[10px] text-zinc-600">
+          {capabilities ? `JSON mode ${capabilities.jsonMode ? 'enabled' : 'disabled'}` : 'Runtime metadata unavailable'}
+        </span>
       </div>
       <div className="mx-auto max-w-3xl px-6 py-10 sm:px-10">
         <div className="h-3 w-24 rounded bg-zinc-800" />
@@ -209,7 +219,7 @@ export function ArticlePreviewSkeleton() {
           ))}
         </div>
         <p className="mt-10 text-center text-xs leading-5 text-zinc-600">
-          Groq is researching, structuring, and writing your draft.
+          {capabilities?.activeProvider ?? 'The active provider'} is researching, structuring, and writing your draft.
           <br />This usually takes 10–30 seconds.
         </p>
       </div>

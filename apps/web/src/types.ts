@@ -1,3 +1,7 @@
+import type { EditorialDefaults, EditorialMeta } from '@ai-blog/shared';
+
+export type { EditorialDefaults, EditorialMeta } from '@ai-blog/shared';
+
 export const TONES = ['Professional', 'Conversational', 'Technical', 'Beginner-Friendly'] as const;
 export const LANGUAGES = ['English', 'Roman Urdu', 'Urdu'] as const;
 
@@ -66,6 +70,7 @@ export interface Article {
   tags: string[];
   status: ArticleStatus;
   featuredImage?: FeaturedImage;
+  editorialMeta?: EditorialMeta;
   createdAt: string;
   publishedUrl?: string;
   externalPostId?: string;
@@ -94,9 +99,45 @@ export interface AutomationRun {
 }
 
 export interface SystemCapabilities {
+  activeProvider: string;
+  model: string;
   imageProvider: ImageProvider;
   imagesActive: boolean;
+  storageDriver: 'memory' | 'mongodb';
   autopilotEnabled: boolean;
+  jsonMode: boolean;
+}
+
+export interface PublicSettings {
+  wordpress: {
+    siteUrl: string;
+    username: string;
+    defaultStatus: ArticleStatus;
+    applicationPassword: string | null;
+    hasApplicationPassword: boolean;
+  };
+  webhook: {
+    apiUrl: string;
+    authSecret: string | null;
+    hasSecret: boolean;
+  } | null;
+  editorial: EditorialDefaults;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface UpdateSettingsRequest {
+  wordpress?: {
+    siteUrl?: string;
+    username?: string;
+    applicationPassword?: string | null;
+    defaultStatus?: ArticleStatus;
+  };
+  webhook?: {
+    apiUrl?: string;
+    authSecret?: string | null;
+  } | null;
+  editorial?: Partial<EditorialDefaults>;
 }
 
 export interface GenerateArticleRequest {
@@ -151,4 +192,4 @@ export interface ConnectionTestResult {
 }
 
 export type ApiStatus = 'checking' | 'online' | 'offline';
-export type View = 'generator' | 'keywords' | 'articles' | 'sites' | 'automation';
+export type View = 'generator' | 'keywords' | 'articles' | 'sites' | 'automation' | 'settings';

@@ -2,6 +2,11 @@
 GROQ_API_KEY=your_groq_api_key_here
 GROQ_MODEL=llama-3.3-70b-versatile
 
+# Required for PUT /api/settings and POST /api/settings/wordpress/test.
+# Generate with: openssl rand -base64 32
+# Use the same key to decrypt existing settings; rotating it requires re-saving credentials.
+# ENCRYPTION_KEY=replace_with_a_base64_encoded_32_byte_key
+
 # Storage: memory needs no credentials and remains the default.
 # Use MongoDB below when keywords, articles, and run history must survive restarts.
 STORAGE_DRIVER=memory
