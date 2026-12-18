@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+.vite/
+.wrangler/
+.state/
+
+# Local environment and secrets
+.env
+.env.local
+.env.*.local
+.dev.vars
+*.dev.vars
+
+# Logs and caches
+*.log
+npm-debug.log*
+.DS_Store
+coverage/
+
+# Editor files
+.vscode/
+.idea/

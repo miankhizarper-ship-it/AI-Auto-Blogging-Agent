@@ -1,0 +1,38 @@
+# Required for article generation. Get a key from https://console.groq.com/keys
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=llama-3.3-70b-versatile
+
+# Storage: memory needs no credentials and remains the default.
+# Use MongoDB below when keywords, articles, and run history must survive restarts.
+STORAGE_DRIVER=memory
+
+# Autopilot: cron is disabled unless this is exactly "true".
+# Manual POST /api/automation/run requests are not gated by this flag.
+AUTOPILOT_ENABLED=false
+# Sequential items per run; the service clamps this to 1..25 (HTTP validation is strict).
+AUTOPILOT_BATCH_SIZE=1
+
+# Recommended for deployed/manual automation endpoints. When set, callers must
+# send the same value in X-Cron-Secret. Store the real value as a Worker secret.
+# CRON_SECRET=replace_with_a_long_random_secret
+
+# Optional featured images: none (default), pexels, or unsplash.
+# Lookup failures never block article generation. Keep keys as Worker secrets.
+IMAGE_PROVIDER=none
+# PEXELS_API_KEY=your_pexels_api_key
+# UNSPLASH_ACCESS_KEY=your_unsplash_access_key
+
+# MongoDB Atlas (set STORAGE_DRIVER=mongodb and configure ONE option below).
+MONGODB_DATABASE=ai_auto_blogging
+
+# Option A: official driver for Node/local runtimes, or a Hyperdrive connection
+# string in Cloudflare Workers. Never commit real credentials.
+# MONGODB_URI=mongodb+srv://username:password@cluster0.example.mongodb.net/
+
+# Option B: Atlas Data API over HTTPS (recommended when available in Atlas).
+# MONGODB_DATA_API_URL=https://us-east-1.aws.data.mongodb-api.com/app/your-app-id/endpoint/data/v1
+# MONGODB_DATA_API_KEY=your_data_api_key
+# MONGODB_DATA_SOURCE=Cluster0
+
+# Optional comma-separated web origins for deployed environments.
+# ALLOWED_ORIGINS=https://your-web-app.pages.dev
