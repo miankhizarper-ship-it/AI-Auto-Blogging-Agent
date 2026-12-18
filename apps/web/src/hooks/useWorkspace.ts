@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/utils';
-import type { ApiStatus, Article, AutomationRun, Keyword, Site, SystemCapabilities } from '../types';
+import type { ApiStatus, Article, AutomationRun, Keyword, PublicSettings, Site, SystemCapabilities } from '../types';
 
 export function useWorkspace() {
   const [sites, setSites] = useState<Site[]>([]);
@@ -9,6 +9,7 @@ export function useWorkspace() {
   const [articles, setArticles] = useState<Article[]>([]);
   const [automationRuns, setAutomationRuns] = useState<AutomationRun[]>([]);
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
+  const [settings, setSettings] = useState<PublicSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [apiStatus, setApiStatus] = useState<ApiStatus>('checking');
@@ -16,7 +17,8 @@ export function useWorkspace() {
   const checkHealth = useCallback(async () => {
     setApiStatus('checking');
     try {
-      await api.health();
+      const health = await api.health();
+      setCapabilities(health);
       setApiStatus('online');
       return true;
     } catch {
@@ -55,6 +57,12 @@ export function useWorkspace() {
     return data;
   }, []);
 
+  const refreshSettings = useCallback(async () => {
+    const data = await api.getSettings();
+    setSettings(data);
+    return data;
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
@@ -64,6 +72,7 @@ export function useWorkspace() {
       refreshArticles(),
       refreshAutomationRuns(),
       refreshCapabilities(),
+      refreshSettings(),
       checkHealth(),
     ]);
 
@@ -73,7 +82,7 @@ export function useWorkspace() {
     }
     setIsLoading(false);
     return !failure;
-  }, [checkHealth, refreshArticles, refreshAutomationRuns, refreshCapabilities, refreshKeywords, refreshSites]);
+  }, [checkHealth, refreshArticles, refreshAutomationRuns, refreshCapabilities, refreshKeywords, refreshSettings, refreshSites]);
 
   useEffect(() => {
     void refreshAll();
@@ -102,6 +111,7 @@ export function useWorkspace() {
     articles,
     automationRuns,
     capabilities,
+    settings,
     isLoading,
     loadError,
     apiStatus,
@@ -114,6 +124,7 @@ export function useWorkspace() {
     refreshArticles,
     refreshAutomationRuns,
     refreshCapabilities,
+    refreshSettings,
     checkHealth,
   };
 }

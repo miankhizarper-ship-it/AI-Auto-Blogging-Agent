@@ -68,13 +68,14 @@ class DriverCollection<T> implements MongoCollection<T> {
   async findOneAndUpdate(
     filter: MongoDocument,
     update: MongoDocument,
-    options: { sort?: MongoDocument } = {},
+    options: { sort?: MongoDocument; upsert?: boolean } = {},
   ): Promise<T | undefined> {
     return this.run(async (collection) => {
       const result = await collection.findOneAndUpdate(filter, update, {
         sort: (options.sort ?? { createdAt: 1 }) as Sort,
         returnDocument: 'after',
         includeResultMetadata: false,
+        upsert: options.upsert ?? false,
       });
       const raw = result as (Document & { value?: Document | null }) | null;
       const document = raw && 'value' in raw ? raw.value : raw;

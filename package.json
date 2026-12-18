@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
     "dev": "concurrently --kill-others --names API,WEB --prefix-colors magenta,cyan \"npm run dev --workspace @ai-blog/api\" \"npm run dev --workspace @ai-blog/web\"",
     "build": "npm run build --workspace @ai-blog/api && npm run build --workspace @ai-blog/web",
-    "typecheck": "npm run typecheck --workspace @ai-blog/api && npm run typecheck --workspace @ai-blog/web",
+    "typecheck": "npm run typecheck --workspace @ai-blog/shared && npm run typecheck --workspace @ai-blog/api && npm run typecheck --workspace @ai-blog/web",
     "test": "npm run test --workspace @ai-blog/api",
     "preview": "npm run preview --workspace @ai-blog/web"
   },

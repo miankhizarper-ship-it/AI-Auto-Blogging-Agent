@@ -6,12 +6,13 @@ import type {
   CreateSiteInput,
   Keyword,
   KeywordStatus,
+  Settings,
   Site,
   UpdateArticleInput,
   UpdateKeywordInput,
   UpdateSiteInput,
 } from '../types';
-import { DEFAULT_SITE_ID } from './constants';
+import { DEFAULT_SITE_ID, SETTINGS_ID } from './constants';
 import {
   ACTIVE_KEYWORD_STATUSES,
   cleanKeywordText,
@@ -26,12 +27,30 @@ const cloneRun = (run: AutomationRun): AutomationRun => ({
   details: run.details.map((detail) => ({ ...detail })),
 });
 
+function cloneSettings(settings: Settings): Settings {
+  const wordpress = { ...settings.wordpress };
+  if (settings.wordpress.applicationPassword) {
+    wordpress.applicationPassword = { ...settings.wordpress.applicationPassword };
+  }
+  const webhook = settings.webhook ? { ...settings.webhook } : undefined;
+  if (webhook && settings.webhook?.authSecret) {
+    webhook.authSecret = { ...settings.webhook.authSecret };
+  }
+  return {
+    ...settings,
+    wordpress,
+    ...(webhook ? { webhook } : {}),
+    editorial: { ...settings.editorial },
+  };
+}
+
 /** Local persistence. Data is intentionally reset when the Worker restarts. */
 export class InMemoryRepository implements Repository {
   private readonly sites = new Map<string, Site>();
   private readonly keywords = new Map<string, Keyword>();
   private readonly articles = new Map<string, Article>();
   private readonly automationRuns = new Map<string, AutomationRun>();
+  private readonly settings = new Map<string, Settings>();
 
   async listSites(): Promise<Site[]> {
     return [...this.sites.values()].sort(byNewest);
@@ -266,5 +285,16 @@ export class InMemoryRepository implements Repository {
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
       .slice(0, Math.max(0, Math.min(100, Math.floor(limit))))
       .map(cloneRun);
+  }
+
+  async getSettings(): Promise<Settings | undefined> {
+    const settings = this.settings.get(SETTINGS_ID);
+    return settings ? cloneSettings(settings) : undefined;
+  }
+
+  async saveSettings(settings: Settings): Promise<Settings> {
+    const saved = cloneSettings({ ...settings, id: SETTINGS_ID });
+    this.settings.set(SETTINGS_ID, saved);
+    return cloneSettings(saved);
   }
 }

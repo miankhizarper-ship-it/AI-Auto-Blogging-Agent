@@ -7,12 +7,13 @@ import type {
   CreateSiteInput,
   Keyword,
   KeywordStatus,
+  Settings,
   Site,
   UpdateArticleInput,
   UpdateKeywordInput,
   UpdateSiteInput,
 } from '../types';
-import { DEFAULT_MONGODB_DATABASE, DEFAULT_SITE_ID } from './constants';
+import { DEFAULT_MONGODB_DATABASE, DEFAULT_SITE_ID, SETTINGS_ID } from './constants';
 import { DataApiCollection } from './mongo/DataApiCollection';
 import { MongoDriverConnection } from './mongo/DriverCollection';
 import type { MongoCollection, MongoDocument } from './mongo/MongoCollection';
@@ -51,6 +52,7 @@ export class MongoRepository implements Repository {
   private readonly keywords: MongoCollection<Keyword>;
   private readonly articles: MongoCollection<Article>;
   private readonly automationRuns: MongoCollection<AutomationRun>;
+  private readonly settings: MongoCollection<Settings>;
 
   constructor(options: MongoRepositoryOptions) {
     const dataApiUrl = options.dataApiUrl?.trim();
@@ -99,6 +101,9 @@ export class MongoRepository implements Repository {
     this.automationRuns = collectionOptions
       ? new DataApiCollection<AutomationRun>('automationRuns', collectionOptions)
       : connection!.collection<AutomationRun>('automationRuns');
+    this.settings = collectionOptions
+      ? new DataApiCollection<Settings>('settings', collectionOptions)
+      : connection!.collection<Settings>('settings');
   }
 
   listSites(): Promise<Site[]> {
@@ -301,6 +306,22 @@ export class MongoRepository implements Repository {
     const safeLimit = Math.max(0, Math.min(100, Math.floor(limit)));
     if (safeLimit === 0) return [];
     return this.automationRuns.find({}, { sort: { startedAt: -1 }, limit: safeLimit });
+  }
+
+  getSettings(): Promise<Settings | undefined> {
+    return this.settings.findOne({ id: SETTINGS_ID });
+  }
+
+  async saveSettings(settings: Settings): Promise<Settings> {
+    const saved = await this.settings.findOneAndUpdate(
+      { id: SETTINGS_ID },
+      { $set: { ...settings, id: SETTINGS_ID } },
+      { upsert: true },
+    );
+    if (saved) return saved;
+    const existing = await this.getSettings();
+    if (existing) return existing;
+    throw new AppError(503, 'SETTINGS_WRITE_FAILED', 'Could not save settings. Please try again.');
   }
 
   private applyOptionalField(

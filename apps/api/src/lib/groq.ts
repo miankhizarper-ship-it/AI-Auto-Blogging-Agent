@@ -1,3 +1,4 @@
+import { buildEditorialPrompt, withEditorialMeta } from '@ai-blog/shared';
 import type {
   Env,
   GeneratedArticleContent,
@@ -34,6 +35,7 @@ export function assertGroqConfigured(env: Env): string {
 }
 
 function buildSystemPrompt(input: GenerateArticleInput): string {
+  const editorialPrompt = input.editorial ? `\n\n${buildEditorialPrompt(input.editorial)}` : '';
   return `You are an expert SEO content strategist and senior editorial writer. Create an original, useful article that satisfies search intent without keyword stuffing or fabricated facts.
 
 Return ONLY one valid JSON object. Do not use Markdown fences or add commentary. The object must have exactly these fields:
@@ -54,7 +56,7 @@ Article requirements:
 - Do not include <html>, <head>, <body>, <h1>, Markdown, scripts, inline event handlers, external images, or unsupported claims.
 - Start with a strong introduction, follow a logical H2/H3 hierarchy, and end with a useful conclusion.
 - Include 3-5 FAQ items with distinct questions and direct answers. FAQ answers must be plain text, not HTML.
-- Do not wrap the JSON in quotes and do not omit any required field.`;
+- Do not wrap the JSON in quotes and do not omit any required field.${editorialPrompt}`;
 }
 
 function parseJsonContent(content: string): unknown {
@@ -157,9 +159,10 @@ export async function generateWithGroq(
     );
   }
 
-  return {
+  const normalized = {
     ...parsed.data,
     slug: slugify(parsed.data.slug) || slugify(parsed.data.title) || 'untitled-article',
     tags: [...new Set(parsed.data.tags.map((tag) => tag.toLowerCase()))],
   };
+  return input.editorial ? withEditorialMeta(normalized, input.editorial) : normalized;
 }

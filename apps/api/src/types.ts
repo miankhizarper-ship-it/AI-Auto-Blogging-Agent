@@ -1,3 +1,7 @@
+import type { EditorialDefaults, EditorialMeta, EditorialRetrieval } from '@ai-blog/shared';
+
+export type { EditorialDefaults, EditorialMeta } from '@ai-blog/shared';
+
 export const SITE_PLATFORMS = ['webhook', 'wordpress', 'github'] as const;
 export const KEYWORD_STATUSES = ['pending', 'generating', 'published', 'failed'] as const;
 export const ARTICLE_STATUSES = ['draft', 'published'] as const;
@@ -74,6 +78,7 @@ export interface Article {
   tags: string[];
   status: ArticleStatus;
   featuredImage?: FeaturedImage;
+  editorialMeta?: EditorialMeta;
   createdAt: string;
   publishedUrl?: string;
   externalPostId?: string;
@@ -107,11 +112,80 @@ export interface AutomationConfig {
   batchSize: number;
 }
 
-/** Read-only, non-secret runtime configuration for the Automation dashboard. */
+/** Read-only, non-secret runtime configuration for health and dashboard badges. */
 export interface SystemCapabilities {
+  activeProvider: string;
+  model: string;
   imageProvider: ImageProvider;
   imagesActive: boolean;
+  storageDriver: StorageDriver;
   autopilotEnabled: boolean;
+  jsonMode: boolean;
+}
+
+export interface EncryptedSecret {
+  version: 1;
+  algorithm: 'AES-GCM';
+  /** Base64-encoded 96-bit initialization vector. */
+  iv: string;
+  /** Base64-encoded ciphertext with the AES-GCM authentication tag. */
+  ciphertext: string;
+}
+
+export interface WordPressSettings {
+  siteUrl: string;
+  username: string;
+  applicationPassword?: EncryptedSecret;
+  defaultStatus: ArticleStatus;
+}
+
+export interface WebhookSettings {
+  apiUrl: string;
+  authSecret?: EncryptedSecret;
+}
+
+/** Internal settings entity. Routes must use PublicSettings instead. */
+export interface Settings {
+  id: string;
+  wordpress: WordPressSettings;
+  webhook?: WebhookSettings;
+  editorial: EditorialDefaults;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicSettings {
+  wordpress: {
+    siteUrl: string;
+    username: string;
+    defaultStatus: ArticleStatus;
+    applicationPassword: string | null;
+    hasApplicationPassword: boolean;
+  };
+  webhook: {
+    apiUrl: string;
+    authSecret: string | null;
+    hasSecret: boolean;
+  } | null;
+  editorial: EditorialDefaults;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface UpdateSettingsInput {
+  wordpress?: {
+    siteUrl?: string;
+    username?: string;
+    /** Empty/omitted preserves the secret; null removes it. */
+    applicationPassword?: string | null;
+    defaultStatus?: ArticleStatus;
+  };
+  /** Null removes the optional webhook configuration. */
+  webhook?: {
+    apiUrl?: string;
+    authSecret?: string | null;
+  } | null;
+  editorial?: Partial<EditorialDefaults>;
 }
 
 export interface CreateSiteInput {
@@ -151,6 +225,8 @@ export interface GenerateArticleInput {
   language: string;
   wordCount: number;
   siteId?: string;
+  /** Retrieved editorial guidance; never part of the public generation request schema. */
+  editorial?: EditorialRetrieval;
 }
 
 export interface GeneratedArticleContent {
@@ -160,6 +236,7 @@ export interface GeneratedArticleContent {
   contentHtml: string;
   tags: string[];
   faq: FaqItem[];
+  editorialMeta?: EditorialMeta;
 }
 
 export type CreateArticleInput = Omit<Article, 'id' | 'createdAt'>;
@@ -186,6 +263,9 @@ export interface ConnectionTestResult {
 export interface Env {
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;
+  AI_PROVIDER?: 'groq';
+  /** Base64-encoded 32-byte key (or 64 hex characters) for settings AES-GCM. */
+  ENCRYPTION_KEY?: string;
   ALLOWED_ORIGINS?: string;
   STORAGE_DRIVER?: StorageDriver;
   MONGODB_URI?: string;

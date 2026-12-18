@@ -11,6 +11,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
+    "@ai-blog/shared": "1.0.0",
     "hono": "^4.6.16",
     "mongodb": "^7.10.1",
     "zod": "^4.6.7"

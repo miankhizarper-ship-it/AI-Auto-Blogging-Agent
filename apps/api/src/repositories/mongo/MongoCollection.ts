@@ -12,7 +12,7 @@ export interface MongoCollection<T> {
   findOneAndUpdate(
     filter: MongoDocument,
     update: MongoDocument,
-    options?: { sort?: MongoDocument },
+    options?: { sort?: MongoDocument; upsert?: boolean },
   ): Promise<T | undefined>;
   insert(document: T): Promise<T>;
   update(id: string, set: MongoDocument, unset?: string[]): Promise<T | undefined>;
