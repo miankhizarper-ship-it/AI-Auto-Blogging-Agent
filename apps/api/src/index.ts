@@ -33,6 +33,26 @@ const LOCAL_ORIGINS = new Set([
   'http://127.0.0.1:4173',
 ]);
 
+function resolveAllowedOrigin(origin: string, env: Env): string {
+  if (!origin) return '';
+  const configured = (env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const isPreviewOrigin = /^https:\/\/[a-z0-9-]+\.e2b\.app$/i.test(origin);
+  return LOCAL_ORIGINS.has(origin) || configured.includes(origin) || isPreviewOrigin ? origin : '';
+}
+
+function attachCors(request: Request, env: Env, response: Response): Response {
+  const origin = resolveAllowedOrigin(request.headers.get('origin') ?? '', env);
+  if (origin) response.headers.set('Access-Control-Allow-Origin', origin);
+  const vary = (response.headers.get('Vary') ?? '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase());
+  if (!vary.includes('origin')) response.headers.append('Vary', 'Origin');
+  return response;
+}
+
 type AppEnvironment = {
   Bindings: Env;
   Variables: { repository: Repository };
@@ -122,22 +142,20 @@ export function createApp(providedRepository?: Repository, sharedCache?: Reposit
   const repositoryCache = sharedCache ?? new Map<string, Repository>();
 
   app.use('/api/*', async (c, next) => {
-    await next();
-    c.header('X-Content-Type-Options', 'nosniff');
-    c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-    c.header('Cache-Control', 'no-store');
+    try {
+      await next();
+    } finally {
+      c.header('X-Content-Type-Options', 'nosniff');
+      c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+      c.header('Cache-Control', 'no-store');
+      // Hono can replace c.res while handling an error. Attach CORS to the
+      // final response as well as relying on the CORS middleware's preflight.
+      attachCors(c.req.raw, c.env, c.res);
+    }
   });
 
   app.use('/api/*', cors({
-    origin: (origin, c) => {
-      if (!origin) return '';
-      const configured = (c.env.ALLOWED_ORIGINS ?? '')
-        .split(',')
-        .map((item: string) => item.trim())
-        .filter(Boolean);
-      const isPreviewOrigin = /^https:\/\/[a-z0-9-]+\.e2b\.app$/i.test(origin);
-      return LOCAL_ORIGINS.has(origin) || configured.includes(origin) || isPreviewOrigin ? origin : '';
-    },
+    origin: (origin, c) => resolveAllowedOrigin(origin, c.env),
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Cron-Secret'],
     maxAge: 600,
@@ -312,24 +330,27 @@ export function createApp(providedRepository?: Repository, sharedCache?: Reposit
     return c.json(result);
   });
 
-  app.notFound((c) => c.json({
+  app.notFound((c) => attachCors(c.req.raw, c.env, c.json({
     error: { code: 'NOT_FOUND', message: `Route not found: ${c.req.method} ${c.req.path}` },
-  }, 404));
+  }, 404)));
 
   app.onError((error, c) => {
+    let response: Response;
     if (error instanceof AppError) {
-      return c.json({ error: { code: error.code, message: error.message } }, error.status);
+      response = c.json({ error: { code: error.code, message: error.message } }, error.status);
+    } else if (error instanceof StorageError) {
+      response = c.json({ error: { code: 'STORAGE_ERROR', message: error.message } }, 503);
+    } else if (error instanceof PublishError) {
+      response = c.json({ error: { code: 'PUBLISH_FAILED', message: error.message } }, 502);
+    } else {
+      console.error('Unhandled API error:', error);
+      response = c.json({
+        error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again.' },
+      }, 500);
     }
-    if (error instanceof StorageError) {
-      return c.json({ error: { code: 'STORAGE_ERROR', message: error.message } }, 503);
-    }
-    if (error instanceof PublishError) {
-      return c.json({ error: { code: 'PUBLISH_FAILED', message: error.message } }, 502);
-    }
-    console.error('Unhandled API error:', error);
-    return c.json({
-      error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again.' },
-    }, 500);
+    // Error responses can be created after the route middleware has unwound;
+    // attach the allowlisted origin directly so browsers can read the JSON.
+    return attachCors(c.req.raw, c.env, response);
   });
 
   return app;

@@ -167,6 +167,8 @@ id = "your-hyperdrive-configuration-id"
 
 `nodejs_compat` is enabled for the official driver. When both complete Data API settings and a URI/Hyperdrive binding are present, Data API is preferred. Incomplete Data API settings produce a clear configuration error rather than silently falling back.
 
+MongoDB I/O is bounded so a hung socket cannot hold a Worker request open indefinitely. Official-driver initialization uses 5-second connect/server-selection deadlines; queries have an 8-second outer deadline, cancellation signal, and `maxTimeMS`. Data API fetches and response-body reads share the same 8-second operation deadline. Concurrent callers coalesce in-flight driver connections, and failed or timed-out clients are discarded before a retry. Storage failures return JSON 503 responses with the configured `ALLOWED_ORIGINS` CORS headers; unexpected failures return JSON 500 responses with the same headers.
+
 ### Collections and recommended indexes
 
 The adapter uses `sites`, `keywords`, `articles`, `automationRuns`, and `settings` collections with application-level string `id` fields and ISO timestamp strings. Settings uses one `id: "global"` document; Memory implements the same contract for local development and tests. Mongo's internal `_id` is stripped at the repository boundary. Create these indexes in Atlas for uniqueness and query performance:

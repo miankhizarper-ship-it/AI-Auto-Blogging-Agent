@@ -16,6 +16,7 @@ import type {
 import { DEFAULT_MONGODB_DATABASE, DEFAULT_SITE_ID, SETTINGS_ID } from './constants';
 import { DataApiCollection } from './mongo/DataApiCollection';
 import { MongoDriverConnection } from './mongo/DriverCollection';
+import type { MongoClientFactory } from './mongo/DriverCollection';
 import type { MongoCollection, MongoDocument } from './mongo/MongoCollection';
 import {
   ACTIVE_KEYWORD_STATUSES,
@@ -33,6 +34,11 @@ export interface MongoRepositoryOptions {
   database?: string;
   /** Injectable for tests; defaults to the Worker/Node global fetch. */
   fetch?: typeof fetch;
+  /** Internal deadline controls; production defaults are 5s connect/8s operation. */
+  connectTimeoutMs?: number;
+  operationTimeoutMs?: number;
+  /** Injectable official-driver client for connection timeout tests. */
+  driverClientFactory?: MongoClientFactory;
 }
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -78,9 +84,14 @@ export class MongoRepository implements Repository {
         dataSource: options.dataSource?.trim() || 'Cluster0',
         database,
         fetch: options.fetch ?? fetch,
+        timeoutMs: options.operationTimeoutMs,
       };
     } else if (uri) {
-      connection = new MongoDriverConnection(uri, database);
+      connection = new MongoDriverConnection(uri, database, {
+        connectTimeoutMs: options.connectTimeoutMs,
+        operationTimeoutMs: options.operationTimeoutMs,
+        clientFactory: options.driverClientFactory,
+      });
     } else {
       throw new AppError(
         503,

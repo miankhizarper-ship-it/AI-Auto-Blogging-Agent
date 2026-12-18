@@ -1,6 +1,11 @@
 import { StorageError } from '../../lib/errors';
 import type { MongoCollection, MongoDocument, MongoFindOptions } from './MongoCollection';
 import { cleanDocument } from './MongoCollection';
+import {
+  MONGODB_DATA_API_TIMEOUT_MESSAGE,
+  MONGODB_OPERATION_TIMEOUT_MS,
+  withMongoTimeout,
+} from './timeout';
 
 interface DataApiOptions {
   baseUrl: string;
@@ -8,6 +13,7 @@ interface DataApiOptions {
   dataSource: string;
   database: string;
   fetch: typeof fetch;
+  timeoutMs?: number;
 }
 
 /** Atlas Data API HTTPS adapter, suitable for Cloudflare Workers. */
@@ -20,39 +26,43 @@ export class DataApiCollection<T> implements MongoCollection<T> {
   private async request(action: string, body: MongoDocument): Promise<MongoDocument> {
     const base = this.options.baseUrl.replace(/\/+$/, '');
     const endpoint = base.endsWith('/action') ? `${base}/${action}` : `${base}/action/${action}`;
-    let response: Response;
     try {
-      response = await this.options.fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'api-key': this.options.apiKey,
-        },
-        body: JSON.stringify({
-          dataSource: this.options.dataSource,
-          database: this.options.database,
-          collection: this.collectionName,
-          ...body,
-        }),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
+      return await withMongoTimeout(async (signal) => {
+        const response = await this.options.fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'api-key': this.options.apiKey,
+          },
+          body: JSON.stringify({
+            dataSource: this.options.dataSource,
+            database: this.options.database,
+            collection: this.collectionName,
+            ...body,
+          }),
+          signal,
+        });
+        const payload = (await response.json().catch(() => {
+          if (signal.aborted) throw signal.reason;
+          return null;
+        })) as MongoDocument | null;
+        if (!response.ok || payload?.error) {
+          const rawMessage = typeof payload?.error === 'string'
+            ? payload.error
+            : typeof payload?.message === 'string'
+              ? payload.message
+              : '';
+          const redacted = this.options.apiKey ? rawMessage.split(this.options.apiKey).join('[redacted]') : rawMessage;
+          const detail = redacted.slice(0, 240);
+          throw new StorageError(`MongoDB Data API returned HTTP ${response.status}${detail ? `: ${detail}` : '.'}`);
+        }
+        return payload ?? {};
+      }, this.options.timeoutMs ?? MONGODB_OPERATION_TIMEOUT_MS, MONGODB_DATA_API_TIMEOUT_MESSAGE);
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
       throw new StorageError('Could not reach MongoDB Atlas Data API. Check the URL, key, and network connection.');
     }
-
-    const payload = (await response.json().catch(() => null)) as MongoDocument | null;
-    if (!response.ok || payload?.error) {
-      const rawMessage = typeof payload?.error === 'string'
-        ? payload.error
-        : typeof payload?.message === 'string'
-          ? payload.message
-          : '';
-      const redacted = this.options.apiKey ? rawMessage.split(this.options.apiKey).join('[redacted]') : rawMessage;
-      const detail = redacted.slice(0, 240);
-      throw new StorageError(`MongoDB Data API returned HTTP ${response.status}${detail ? `: ${detail}` : '.'}`);
-    }
-    return payload ?? {};
   }
 
   async find(filter: MongoDocument = {}, options: MongoFindOptions = {}): Promise<T[]> {
