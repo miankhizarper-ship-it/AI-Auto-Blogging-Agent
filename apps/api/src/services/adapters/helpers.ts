@@ -8,14 +8,17 @@ export function asObject(value: unknown): JsonObject {
     : {};
 }
 
-export async function parseResponse(response: Response): Promise<unknown> {
-  const text = await response.text();
+export function parseResponseText(text: string): unknown {
   if (!text) return null;
   try {
     return JSON.parse(text) as unknown;
   } catch {
     return null;
   }
+}
+
+export async function parseResponse(response: Response): Promise<unknown> {
+  return parseResponseText(await response.text());
 }
 
 export function responseDetail(payload: unknown): string {
